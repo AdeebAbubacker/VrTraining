@@ -53,7 +53,7 @@ Use any large file URL for download testing. Examples:
   - Retry with backoff (5s, 15s, 45s), max 3 attempts
 - **UI screens**
   - Home/Dashboard, Download, Sync, Settings, Module Detail
-  - Responsive layout for desktop + mobile
+
 
 ## Where to Configure URLs
 Use **Settings** screen:

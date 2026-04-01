@@ -40,10 +40,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _licenseUrlController.text = await settings.getLicenseUrl();
     _syncUrlController.text = await settings.getSyncUrl();
     _unityExeController.text = await settings.getUnityExePath();
-    _unityAndroidPackageController.text =
-        await settings.getUnityAndroidPackage();
-    _unityAndroidUserIdController.text =
-        await settings.getUnityAndroidUserId();
+    _unityAndroidPackageController.text = await settings
+        .getUnityAndroidPackage();
+    _unityAndroidUserIdController.text = await settings.getUnityAndroidUserId();
     _loaded = true;
   }
 
@@ -114,7 +113,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     TextField(
                       controller: _unityExeController,
                       decoration: const InputDecoration(
-                        labelText: 'Unity Exe Path (Windows)',
+                        labelText: 'Unity Exe Path (Windows)(Optional)',
                         border: OutlineInputBorder(),
                       ),
                     ),
@@ -122,7 +121,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     TextField(
                       controller: _unityAndroidPackageController,
                       decoration: const InputDecoration(
-                        labelText: 'Unity Android Package',
+                        labelText: 'Unity Android Package(Optional)',
                         border: OutlineInputBorder(),
                       ),
                     ),
@@ -130,7 +129,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     TextField(
                       controller: _unityAndroidUserIdController,
                       decoration: const InputDecoration(
-                        labelText: 'Unity Android User ID',
+                        labelText: 'Unity Android User ID(Optional)',
                         border: OutlineInputBorder(),
                       ),
                     ),
@@ -145,10 +144,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             licenseUrl: _licenseUrlController.text.trim(),
                             syncUrl: _syncUrlController.text.trim(),
                             unityExePath: _unityExeController.text.trim(),
-                            unityAndroidPackage:
-                                _unityAndroidPackageController.text.trim(),
-                            unityAndroidUserId:
-                                _unityAndroidUserIdController.text.trim(),
+                            unityAndroidPackage: _unityAndroidPackageController
+                                .text
+                                .trim(),
+                            unityAndroidUserId: _unityAndroidUserIdController
+                                .text
+                                .trim(),
                           );
                           if (!context.mounted) return;
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -204,7 +205,8 @@ class _LicenseStatusCard extends StatelessWidget {
       borderColor = Colors.green;
       icon = Icons.check_circle_outline;
       title = license.offline ? 'Valid (Offline cache)' : 'Valid (Online)';
-      detail = '${license.organisation} • expires ${license.licenceExpiry?.toLocal().toString().split('.').first ?? 'unknown'}';
+      detail =
+          '${license.organisation} • expires ${license.licenceExpiry?.toLocal().toString().split('.').first ?? 'unknown'}';
     }
 
     return Container(
@@ -224,14 +226,21 @@ class _LicenseStatusCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('License: $title',
-                    style: TextStyle(
-                        fontWeight: FontWeight.w600, color: borderColor)),
+                Text(
+                  'License: $title',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: borderColor,
+                  ),
+                ),
                 if (detail.isNotEmpty) ...[
                   const SizedBox(height: 4),
                   SelectableText(
                     detail,
-                    style: const TextStyle(fontSize: 12, fontFamily: 'monospace'),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontFamily: 'monospace',
+                    ),
                   ),
                 ],
               ],
