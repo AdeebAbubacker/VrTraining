@@ -23,10 +23,16 @@ class SyncScreen extends StatelessWidget {
               children: [
                 FilledButton(
                   onPressed: () async {
-                    await state.syncNow();
+                    final attempted = await state.syncNow();
                     if (!context.mounted) return;
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Sync attempt finished')),
+                      SnackBar(
+                        content: Text(
+                          attempted
+                              ? 'Sync attempt finished'
+                              : 'Offline - sync skipped',
+                        ),
+                      ),
                     );
                   },
                   child: const Text('Sync Now'),

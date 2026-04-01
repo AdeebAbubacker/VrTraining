@@ -93,6 +93,8 @@ class DashboardScreen extends StatelessWidget {
                       sessionList,
                       const SizedBox(height: 16),
                       syncList,
+                      const SizedBox(height: 16),
+                      _LogSection(),
                     ],
                   ),
                 ),
@@ -104,9 +106,35 @@ class DashboardScreen extends StatelessWidget {
             sessionList,
             const SizedBox(height: 16),
             syncList,
+            const SizedBox(height: 16),
+            _LogSection(),
           ],
         ],
       ),
+    );
+  }
+}
+
+class _LogSection extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final logs = context.watch<AppState>().logs;
+    return SectionCard(
+      title: 'Activity Log',
+      child: logs.isEmpty
+          ? const Text('No activity yet.')
+          : Column(
+              children: logs
+                  .take(8)
+                  .map(
+                    (entry) => ListTile(
+                      dense: true,
+                      title: Text(entry.message),
+                      subtitle: Text(entry.timestamp.toIso8601String()),
+                    ),
+                  )
+                  .toList(),
+            ),
     );
   }
 }
@@ -165,6 +193,9 @@ class _ModuleTile extends StatelessWidget {
         break;
       }
     }
+    final canLaunch = module.encryptedPath.isNotEmpty &&
+        module.status != 'downloading' &&
+        module.status != 'error';
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 6),
       child: ListTile(
@@ -183,7 +214,7 @@ class _ModuleTile extends StatelessWidget {
           spacing: 8,
           children: [
             TextButton(
-              onPressed: module.status == 'ready'
+              onPressed: canLaunch
                   ? () async {
                       showDialog<void>(
                         context: context,

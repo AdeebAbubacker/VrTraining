@@ -111,8 +111,22 @@ class DownloadTask {
       if (response.statusCode >= 400) {
         throw HttpException('Server responded ${response.statusCode}');
       }
+      if (resume && _downloadedBytes > 0) {
+        if (response.statusCode == HttpStatus.ok) {
+          throw HttpException('Server does not support resume.');
+        }
+      }
       final contentLength = response.contentLength;
-      if (contentLength > 0) {
+      final contentRange =
+          response.headers.value(HttpHeaders.contentRangeHeader);
+      if (contentRange != null) {
+        final match =
+            RegExp(r'bytes\\s+\\d+-\\d+/(\\d+|\\*)').firstMatch(contentRange);
+        if (match != null && match.group(1) != '*' && match.group(1) != null) {
+          _totalBytes = int.parse(match.group(1)!);
+        }
+      }
+      if (_totalBytes == 0 && contentLength > 0) {
         _totalBytes = resume ? _downloadedBytes + contentLength : contentLength;
       }
       _sub = response.listen(

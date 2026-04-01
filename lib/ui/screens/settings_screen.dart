@@ -17,6 +17,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _licenseUrlController = TextEditingController();
   final _syncUrlController = TextEditingController();
   final _unityExeController = TextEditingController();
+  final _unityAndroidPackageController = TextEditingController();
+  final _unityAndroidUserIdController = TextEditingController();
   bool _loaded = false;
 
   @override
@@ -26,6 +28,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _licenseUrlController.dispose();
     _syncUrlController.dispose();
     _unityExeController.dispose();
+    _unityAndroidPackageController.dispose();
+    _unityAndroidUserIdController.dispose();
     super.dispose();
   }
 
@@ -36,6 +40,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _licenseUrlController.text = await settings.getLicenseUrl();
     _syncUrlController.text = await settings.getSyncUrl();
     _unityExeController.text = await settings.getUnityExePath();
+    _unityAndroidPackageController.text =
+        await settings.getUnityAndroidPackage();
+    _unityAndroidUserIdController.text =
+        await settings.getUnityAndroidUserId();
     _loaded = true;
   }
 
@@ -81,7 +89,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'Passphrase is kept in memory only and will reset on restart.',
+                      'Passphrase is stored securely (not plaintext on disk).',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: Colors.grey.shade600,
                       ),
@@ -111,6 +119,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                     ),
                     const SizedBox(height: 12),
+                    TextField(
+                      controller: _unityAndroidPackageController,
+                      decoration: const InputDecoration(
+                        labelText: 'Unity Android Package',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _unityAndroidUserIdController,
+                      decoration: const InputDecoration(
+                        labelText: 'Unity Android User ID',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
                     Align(
                       alignment: Alignment.centerLeft,
                       child: FilledButton(
@@ -121,6 +145,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             licenseUrl: _licenseUrlController.text.trim(),
                             syncUrl: _syncUrlController.text.trim(),
                             unityExePath: _unityExeController.text.trim(),
+                            unityAndroidPackage:
+                                _unityAndroidPackageController.text.trim(),
+                            unityAndroidUserId:
+                                _unityAndroidUserIdController.text.trim(),
                           );
                           if (!context.mounted) return;
                           ScaffoldMessenger.of(context).showSnackBar(

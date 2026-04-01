@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../models/module.dart';
@@ -21,6 +22,9 @@ class ModuleDetailScreen extends StatelessWidget {
         break;
       }
     }
+    final canLaunch = module.encryptedPath.isNotEmpty &&
+        module.status != 'downloading' &&
+        module.status != 'error';
 
     return Scaffold(
       appBar: AppBar(title: Text(module.title.isEmpty ? 'Module' : module.title)),
@@ -48,7 +52,7 @@ class ModuleDetailScreen extends StatelessWidget {
               spacing: 8,
               children: [
                 FilledButton(
-                  onPressed: module.status == 'ready'
+                  onPressed: canLaunch
                       ? () async {
                           showDialog<void>(
                             context: context,
@@ -80,6 +84,19 @@ class ModuleDetailScreen extends StatelessWidget {
                       : null,
                   child: const Text('Launch'),
                 ),
+                if (kDebugMode)
+                  OutlinedButton(
+                    onPressed: () async {
+                      await state.simulateUnityResult(module);
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Simulated Unity result created'),
+                        ),
+                      );
+                    },
+                    child: const Text('Simulate Result'),
+                  ),
                 OutlinedButton(
                   onPressed: pending == null
                       ? null

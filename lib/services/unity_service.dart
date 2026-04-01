@@ -1,8 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
+
+import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
 class UnityService {
+  static const _channel = MethodChannel('vrtraining/unity');
+
   Future<UnityResult?> launchWindows({
     required String exePath,
     required String sessionId,
@@ -38,6 +42,36 @@ class UnityService {
       score: (data['score'] as num?)?.toInt(),
       completionTimeSeconds:
           (data['completion_time_seconds'] as num?)?.toInt(),
+    );
+  }
+
+  Future<UnityResult?> launchAndroid({
+    required String packageName,
+    required String sessionId,
+    required String moduleId,
+    required String userId,
+  }) async {
+    if (packageName.isEmpty) {
+      throw Exception('Unity Android package not configured.');
+    }
+    final result = await _channel.invokeMethod<Map<dynamic, dynamic>?>(
+      'launchUnity',
+      {
+        'packageName': packageName,
+        'sessionId': sessionId,
+        'moduleId': moduleId,
+        'userId': userId,
+      },
+    );
+    if (result == null) {
+      return null;
+    }
+    return UnityResult(
+      sessionId: result['session_id'] as String? ?? sessionId,
+      result: result['result'] as String? ?? 'error',
+      score: (result['score'] as num?)?.toInt(),
+      completionTimeSeconds:
+          (result['completion_time_seconds'] as num?)?.toInt(),
     );
   }
 }

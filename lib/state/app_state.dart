@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
@@ -7,6 +8,7 @@ import '../models/module.dart';
 import '../models/session.dart';
 import '../models/sync_queue.dart';
 import '../services/crypto_service.dart';
+import '../services/connectivity_service.dart';
 import '../services/download_service.dart';
 import '../services/file_service.dart';
 import '../services/license_service.dart';
@@ -19,6 +21,7 @@ class AppState extends ChangeNotifier {
     required Repository repository,
     required SettingsService settingsService,
     required CryptoService cryptoService,
+    required ConnectivityService connectivityService,
     required FileService fileService,
     required LicenseService licenseService,
     required SyncService syncService,
@@ -26,6 +29,7 @@ class AppState extends ChangeNotifier {
   })  : _repository = repository,
         _settingsService = settingsService,
         _cryptoService = cryptoService,
+        _connectivityService = connectivityService,
         _fileService = fileService,
         _licenseService = licenseService,
         _syncService = syncService,
@@ -34,6 +38,7 @@ class AppState extends ChangeNotifier {
   final Repository _repository;
   final SettingsService _settingsService;
   final CryptoService _cryptoService;
+  final ConnectivityService _connectivityService;
   final FileService _fileService;
   final LicenseService _licenseService;
   final SyncService _syncService;
@@ -43,6 +48,7 @@ class AppState extends ChangeNotifier {
   List<Module> modules = [];
   List<Session> sessions = [];
   List<SyncQueueEntry> syncQueue = [];
+  final List<LogEntry> logs = [];
 
   LicenseState? licenseState;
   bool licenseLoading = false;
@@ -56,10 +62,23 @@ class AppState extends ChangeNotifier {
 
   DownloadTask? _downloadTask;
 
+  void _addLog(String message) {
+    logs.insert(0, LogEntry(DateTime.now().toUtc(), message));
+    if (logs.length > 100) {
+      logs.removeLast();
+    }
+    notifyListeners();
+  }
+
   Future<void> initialize() async {
     await _fileService.purgeAllTemp();
     await refreshAll();
+    final storedPassphrase = await _settingsService.getPassphrase();
+    if (storedPassphrase.isNotEmpty) {
+      passphrase = storedPassphrase;
+    }
     await refreshLicense();
+    _startAutoSync();
   }
 
   Future<void> refreshAll() async {
@@ -85,6 +104,7 @@ class AppState extends ChangeNotifier {
   }) async {
     downloadError = null;
     encryptionStatus = null;
+    _addLog('Download started: $url');
     final moduleId = _uuid.v4();
     final downloadPath = await _settingsService.getDownloadPath();
     final rawPath = p.join(downloadPath, '$moduleId.bin');
@@ -109,6 +129,7 @@ class AppState extends ChangeNotifier {
         if (progress.status == DownloadStatus.error) {
           downloadError = progress.errorMessage;
           _repository.updateModuleStatus(moduleId, 'error');
+          _addLog('Download error: ${progress.errorMessage ?? 'unknown'}');
         }
         notifyListeners();
       },
@@ -123,6 +144,7 @@ class AppState extends ChangeNotifier {
         final fileSize = await File(rawPath).length();
         lastDownloadHash = hash;
         lastDownloadSize = fileSize;
+        _addLog('Download completed: $fileSize bytes, SHA-256 $hash');
 
         encryptionStatus = 'Encrypting';
         notifyListeners();
@@ -144,15 +166,17 @@ class AppState extends ChangeNotifier {
           sha256Hash: hash,
           encryptedPath: encryptedPath,
           downloadedAt: module.downloadedAt,
-          status: 'ready',
+          status: 'encrypted',
         );
         await _repository.upsertModule(updated);
         encryptionStatus = 'Completed';
+        _addLog('Encryption completed for module $moduleId');
         await refreshAll();
       } catch (e) {
         encryptionStatus = 'Error';
         await _repository.updateModuleStatus(moduleId, 'error');
         downloadError = e.toString();
+        _addLog('Encryption error: $e');
         notifyListeners();
       }
     }
@@ -186,6 +210,7 @@ class AppState extends ChangeNotifier {
     if (licenseState?.blocked == true) {
       throw Exception(licenseState?.blockReason ?? 'License invalid.');
     }
+    _addLog('Launching module ${module.id}');
     final metaPath = '${module.encryptedPath}.meta.json';
     final meta = await _cryptoService.readMeta(metaPath);
     final session = await _repository.createSession(module.id);
@@ -200,6 +225,7 @@ class AppState extends ChangeNotifier {
       passphrase: passphrase,
       meta: meta,
     );
+    _addLog('Decrypted module ${module.id} to temp');
     final hash = await _cryptoService.sha256File(decryptedPath);
     if (hash != module.sha256Hash) {
       await _repository.updateSession(
@@ -214,6 +240,7 @@ class AppState extends ChangeNotifier {
       );
       await _fileService.purgeSessionTemp(session.id);
       await refreshAll();
+      _addLog('Integrity check failed for module ${module.id}');
       throw Exception('Integrity check failed. File hash mismatch.');
     }
 
@@ -225,6 +252,7 @@ class AppState extends ChangeNotifier {
         moduleId: module.id,
         tempDir: tempDir.path,
       );
+      _addLog('Unity Windows finished: ${result?.result ?? 'error'}');
       final endedAt = DateTime.now().toUtc();
       final resultStatus = result?.result ?? 'error';
       await _repository.updateSession(
@@ -248,6 +276,45 @@ class AppState extends ChangeNotifier {
       await _repository.enqueueSync(session.id, payload);
       await _fileService.purgeSessionTemp(session.id);
       await refreshAll();
+    } else if (Platform.isAndroid) {
+      final packageName = await _settingsService.getUnityAndroidPackage();
+      final userId = await _settingsService.getUnityAndroidUserId();
+      if (userId.isEmpty) {
+        throw Exception('Unity Android user ID not configured.');
+      }
+      final result = await _unityService.launchAndroid(
+        packageName: packageName,
+        sessionId: session.id,
+        moduleId: module.id,
+        userId: userId,
+      );
+      _addLog('Unity Android finished: ${result?.result ?? 'error'}');
+      final endedAt = DateTime.now().toUtc();
+      final resultStatus = result?.result ?? 'error';
+      await _repository.updateSession(
+        Session(
+          id: session.id,
+          moduleId: session.moduleId,
+          launchedAt: session.launchedAt,
+          endedAt: endedAt,
+          resultStatus: resultStatus,
+          synced: 0,
+        ),
+      );
+      final payload = <String, Object?>{
+        'session_id': session.id,
+        'module_id': module.id,
+        'result': resultStatus,
+        'score': result?.score,
+        'completion_time_seconds': result?.completionTimeSeconds,
+        'ended_at': endedAt.toIso8601String(),
+      };
+      await _repository.enqueueSync(session.id, payload);
+      await _fileService.purgeSessionTemp(session.id);
+      await refreshAll();
+      if (result == null) {
+        throw Exception('Unity returned no result. Session marked error.');
+      }
     } else {
       await _repository.updateSession(
         Session(
@@ -261,7 +328,7 @@ class AppState extends ChangeNotifier {
       );
       await _fileService.purgeSessionTemp(session.id);
       await refreshAll();
-      throw Exception('Unity launch not implemented on this platform yet.');
+      throw Exception('Unity launch not supported on this platform.');
     }
   }
 
@@ -276,12 +343,69 @@ class AppState extends ChangeNotifier {
     );
     await _repository.updateSession(updated);
     await _fileService.purgeSessionTemp(session.id);
+    _addLog('Session ended and temp purged: ${session.id}');
     await refreshAll();
   }
 
-  Future<void> syncNow() async {
+  Future<bool> syncNow() async {
+    if (!await _connectivityService.isOnline()) {
+      return false;
+    }
     final url = await _settingsService.getSyncUrl();
-    await _syncService.syncAll(url);
+    final result = await _syncService.syncAll(url);
+    if (!result.skipped) {
+      _addLog('Sync completed: ${result.success} ok, ${result.failed} failed');
+    }
+    await refreshAll();
+    return true;
+  }
+
+  Timer? _syncTimer;
+
+  void _startAutoSync() {
+    _syncTimer?.cancel();
+    _syncTimer = Timer.periodic(const Duration(seconds: 60), (_) async {
+      if (syncQueue.where((e) => e.syncStatus != 'synced').isEmpty) {
+        return;
+      }
+      if (!await _connectivityService.isOnline()) {
+        return;
+      }
+      final url = await _settingsService.getSyncUrl();
+      final result = await _syncService.syncAll(url);
+      if (!result.skipped && (result.success > 0 || result.failed > 0)) {
+        _addLog('Auto sync: ${result.success} ok, ${result.failed} failed');
+      }
+      await refreshAll();
+    });
+  }
+
+  Future<void> simulateUnityResult(Module module) async {
+    final session = await _repository.createSession(module.id);
+    final endedAt = DateTime.now().toUtc();
+    const resultStatus = 'pass';
+    const score = 85;
+    const completionSeconds = 10;
+    await _repository.updateSession(
+      Session(
+        id: session.id,
+        moduleId: session.moduleId,
+        launchedAt: session.launchedAt,
+        endedAt: endedAt,
+        resultStatus: resultStatus,
+        synced: 0,
+      ),
+    );
+    final payload = <String, Object?>{
+      'session_id': session.id,
+      'module_id': module.id,
+      'result': resultStatus,
+      'score': score,
+      'completion_time_seconds': completionSeconds,
+      'ended_at': endedAt.toIso8601String(),
+    };
+    await _repository.enqueueSync(session.id, payload);
+    _addLog('Simulated Unity result for module ${module.id}');
     await refreshAll();
   }
 
@@ -291,12 +415,15 @@ class AppState extends ChangeNotifier {
     String? licenseUrl,
     String? syncUrl,
     String? unityExePath,
+    String? unityAndroidPackage,
+    String? unityAndroidUserId,
   }) async {
     if (downloadPath != null) {
       await _settingsService.setDownloadPath(downloadPath);
     }
     if (passphrase != null) {
       this.passphrase = passphrase;
+      await _settingsService.setPassphrase(passphrase);
     }
     if (licenseUrl != null) {
       await _settingsService.setLicenseUrl(licenseUrl);
@@ -307,7 +434,19 @@ class AppState extends ChangeNotifier {
     if (unityExePath != null) {
       await _settingsService.setUnityExePath(unityExePath);
     }
+    if (unityAndroidPackage != null) {
+      await _settingsService.setUnityAndroidPackage(unityAndroidPackage);
+    }
+    if (unityAndroidUserId != null) {
+      await _settingsService.setUnityAndroidUserId(unityAndroidUserId);
+    }
     await refreshLicense();
+  }
+
+  @override
+  void dispose() {
+    _syncTimer?.cancel();
+    super.dispose();
   }
 
   String moduleStats() {
@@ -341,4 +480,11 @@ class AppState extends ChangeNotifier {
       },
     };
   }
+}
+
+class LogEntry {
+  LogEntry(this.timestamp, this.message);
+
+  final DateTime timestamp;
+  final String message;
 }

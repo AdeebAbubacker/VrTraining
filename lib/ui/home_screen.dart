@@ -33,8 +33,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final blocked = state.licenseState?.blocked == true;
     final showBlocker = blocked && _index != 3;
-
-    // When license transitions from blocked → valid, jump to Dashboard
     if (_prevBlocked && !blocked && !state.licenseLoading) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) setState(() => _index = 0);
@@ -132,6 +130,11 @@ class _HomeScreenState extends State<HomeScreen> {
         bottomNavigationBar: isDesktop
             ? null
             : BottomNavigationBar(
+                selectedItemColor: Colors.black,
+                unselectedItemColor: Colors.black54,
+                type: BottomNavigationBarType.fixed,
+                showSelectedLabels: true,
+                showUnselectedLabels: true,
                 currentIndex: _index,
                 onTap: (value) => setState(() => _index = value),
                 items: const [
